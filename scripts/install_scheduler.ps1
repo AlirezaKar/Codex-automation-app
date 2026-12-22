@@ -1,23 +1,52 @@
 param(
+    [switch]$IncludeNtfy,
     [switch]$AllowBattery,
     [switch]$Start
 )
 $ErrorActionPreference = 'Stop'
-$taskName = 'CodexWorkflowManager'
 $root = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $root '.venv/Scripts/python.exe'
 $entry = Join-Path $root 'main.py'
 if (-not (Test-Path -LiteralPath $python)) { throw 'Run scripts/setup.bat first.' }
-if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
-    throw 'The task already exists. Update it in Task Scheduler or run uninstall_scheduler.ps1 first.'
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = [Security.Principal.WindowsPrincipal]::new($identity)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Open PowerShell as administrator under the Windows account that runs Codex.'
 }
-$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-$credential = Get-Credential -UserName $user -Message 'Enter the Windows account password for unattended Codex execution.'
-if (-not $credential -or $credential.UserName -ne $user) { throw "Use the same Windows account as Codex ($user)." }
 
-$action = New-ScheduledTaskAction -Execute $python -Argument ('"{0}"' -f $entry) -WorkingDirectory $root
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$trigger.Delay = 'PT30S'
+$definitions = @()
+if ($IncludeNtfy) {
+    $private = Join-Path $root 'data/self-hosted-ntfy'
+    $config = Join-Path $private 'server.yml'
+    $program = Get-ChildItem (Join-Path $root 'data/ntfy-bin') -Filter ntfy.exe -Recurse |
+        Select-Object -First 1
+    if (-not $program -or -not (Test-Path -LiteralPath $config)) {
+        throw 'Install and verify the local ntfy instance before using -IncludeNtfy.'
+    }
+    $definitions += @{
+        Name = 'CodexWorkflowManagerNtfy'
+        Delay = 'PT15S'
+        Action = New-ScheduledTaskAction -Execute $program.FullName -WorkingDirectory $private -Argument (
+            'serve --config "{0}" --log-file "{1}"' -f $config, (Join-Path $private 'scheduled.log')
+        )
+    }
+}
+$definitions += @{
+    Name = 'CodexWorkflowManager'
+    Delay = 'PT30S'
+    Action = New-ScheduledTaskAction -Execute $python -Argument ('"{0}"' -f $entry) -WorkingDirectory $root
+}
+foreach ($definition in $definitions) {
+    if (Get-ScheduledTask -TaskName $definition.Name -ErrorAction SilentlyContinue) {
+        throw "Task $($definition.Name) already exists. Review or remove its registration before installing again."
+    }
+}
+
+$user = $identity.Name
+$password = Read-Host "Windows password for $user (typing is hidden, use the account password)" -AsSecureString
+if (-not $password -or $password.Length -eq 0) { throw 'No Windows account password was entered.' }
+$credential = [PSCredential]::new($user, $password)
+
 $params = @{
     MultipleInstances = 'IgnoreNew'
     ExecutionTimeLimit = [TimeSpan]::Zero
@@ -30,7 +59,28 @@ if ($AllowBattery) {
     $params.DontStopIfGoingOnBatteries = $true
 }
 $settings = New-ScheduledTaskSettingsSet @params
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `
-    -User $user -Password $credential.GetNetworkCredential().Password -RunLevel Limited | Out-Null
-if ($Start) { Start-ScheduledTask -TaskName $taskName }
-Get-ScheduledTask -TaskName $taskName | Select-Object TaskName, State
+$registered = @()
+try {
+    foreach ($definition in $definitions) {
+        $trigger = New-ScheduledTaskTrigger -AtStartup
+        $trigger.Delay = $definition.Delay
+        Register-ScheduledTask -TaskName $definition.Name -Action $definition.Action -Trigger $trigger -Settings $settings `
+            -User $user -Password $credential.GetNetworkCredential().Password -RunLevel Limited | Out-Null
+        $registered += $definition.Name
+    }
+}
+catch {
+    foreach ($name in $registered) {
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false
+    }
+    throw
+}
+finally {
+    Remove-Variable credential,password -ErrorAction SilentlyContinue
+}
+if ($Start) {
+    foreach ($name in $registered) {
+        Start-ScheduledTask -TaskName $name
+    }
+}
+Get-ScheduledTask -TaskName $registered | Select-Object TaskName, State
