@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import badge, action %}
+{% block headline %}<span id="execution-status">{{ badge(job.status) }}</span>{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2>{{ job.snapshot.name }}</h2>
+  <dl class="facts">
+    <dt>Project</dt><dd>{{ job.snapshot.project.name }}</dd><dt>Started</dt><dd>{{ job.created_at|localtime(settings.timezone) }}</dd>
+    <dt>Branch</dt><dd>{{ job.branch or '—' }}</dd><dt>Commit</dt><dd><code>{{ job.commit_hash or '—' }}</code></dd>
+    <dt>Worktree</dt><dd>{{ job.worktree or '—' }}</dd><dt>Completed steps</dt><dd>{{ job.step }} / {{ job.snapshot.steps|length }}</dd>
+    <dt>Exit code</dt><dd>{{ job.exit_code if job.exit_code is not none else '—' }}</dd>
+  </dl>
+  {% if job.error %}<p class="notice warning">{{ job.error }}</p>{% endif %}
+  <div class="actions">
+    {% if job.worktree %}<a class="button" href="/api/v1/executions/{{ job.id }}/diff" target="_blank" rel="noopener">View Git diff</a>{% endif %}
+    {% if job.status in ['RUNNING','VALIDATING'] %}{{ action('tasks', 'cancel', 'Cancel', csrf, job.task_id) }}{% endif %}
+    {% if job.status in ['INTERRUPTED','FAILED'] %}
+      {% if job.session_id or job.step %}{{ action('tasks', 'resume', 'Resume session', csrf, job.task_id, true) }}{% endif %}
+      {{ action('tasks', 'retry', 'Retry in a new worktree', csrf, job.task_id, true) }}
+    {% endif %}
+  </div>
+</section>
+<section class="panel"><h2>Execution log</h2><pre class="console" id="execution-log" tabindex="0" data-events="/api/v1/executions/{{ job.id }}/events">Connecting to log stream…</pre></section>
+<section class="panel"><h2>Recorded prompts</h2>
+  {% for step in job.snapshot.steps %}<details><summary>{{ step.name }}</summary><pre>{{ step.prompt }}</pre></details>{% endfor %}
+</section>
+{% endblock %}

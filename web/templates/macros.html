@@ -1,0 +1,21 @@
+{% macro action(section, command, label, csrf, id='', queue=false, extra={}) %}
+<form class="inline-action" method="post" action="/actions/{{ section }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="id" value="{{ id }}">
+  {% for key, value in extra.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% if queue %}<label class="check compact"><input type="checkbox" name="queue_if_busy"> Queue if busy</label>{% endif %}
+  <button name="action" value="{{ command }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro badge(state) %}
+<span class="status {{ state|lower }}">{{ state|replace('_', ' ')|capitalize }}</span>
+{% endmacro %}
+{% macro log_table(items, zone) %}
+<div class="scroll"><table>
+  <thead><tr><th>Task</th><th>Status</th><th>Started</th><th>Commit</th></tr></thead>
+  <tbody>{% for item in items %}
+    <tr><td><a href="/execution/{{ item.id }}">{{ item.snapshot.name }}</a><small>{{ item.snapshot.project.name }}</small></td>
+      <td>{{ badge(item.status) }}</td><td>{{ item.created_at|localtime(zone) }}</td><td><code>{{ item.commit_hash[:9] if item.commit_hash else '—' }}</code></td></tr>
+  {% else %}<tr><td colspan="4" class="empty">No executions to show.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endmacro %}

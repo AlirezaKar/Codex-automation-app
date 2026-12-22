@@ -1,0 +1,3 @@
+{% if detail %}<p class="notice warning">{{ detail }}</p>
+{% elif dates %}<ol class="preview">{% for date in dates %}<li>{{ date|localtime(zone) }}</li>{% endfor %}</ol>
+{% else %}<p>No future occurrence.</p>{% endif %}

@@ -1,0 +1,59 @@
+{% from 'macros.html' import action, badge %}
+{% if section == 'notifications' %}
+<section class="panel">
+  <h2>Delivery settings</h2>
+  <form class="stack" method="post" action="/actions/notifications">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields">
+    <fieldset><legend>ntfy</legend>
+      <label class="check"><input type="checkbox" name="ntfy_enabled" {{ 'checked' if settings.ntfy_enabled else '' }}> Enable ntfy</label>
+      <label>Approved HTTPS server <input name="ntfy_server" type="url" value="{{ settings.ntfy_server }}" required></label>
+      <label>Private topic <input name="ntfy_topic" value="{{ settings.ntfy_topic }}"></label>
+      <small>NTFY_TOKEN {{ 'configured' if tokens.NTFY_TOKEN else 'missing from .env' }}</small>
+    </fieldset>
+    <fieldset><legend>Telegram</legend>
+      <label class="check"><input type="checkbox" name="telegram_enabled" {{ 'checked' if settings.telegram_enabled else '' }}> Enable Telegram</label>
+      <label>Chat ID <input name="telegram_chat_id" value="{{ settings.telegram_chat_id }}"></label>
+      <small>TELEGRAM_BOT_TOKEN {{ 'configured' if tokens.TELEGRAM_BOT_TOKEN else 'missing from .env' }}</small>
+    </fieldset>
+    </div>
+    <button class="primary" name="action" value="save">Save providers</button>
+  </form>
+  <div class="actions">
+    {{ action(section, 'test', 'Test ntfy', csrf, extra={'provider':'ntfy'}) }}
+    {{ action(section, 'test', 'Test Telegram', csrf, extra={'provider':'telegram'}) }}
+  </div>
+</section>
+<section class="panel"><h2>Provider deliveries</h2>
+  <div class="scroll"><table><thead><tr><th>Created</th><th>Provider</th><th>Status</th><th>Attempts</th><th>Last error</th><th></th></tr></thead><tbody>
+    {% for row in deliveries %}<tr><td>{{ row.created_at|localtime(settings.timezone) }}</td><td>{{ row.provider }}</td>
+    <td>{{ badge(row.status) }}</td><td>{{ row.attempts }}</td><td>{{ row.last_error or '—' }}</td>
+    <td>{% if row.status == 'FAILED' %}{{ action(section, 'retry', 'Retry', csrf, row.id) }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No deliveries recorded.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+<section class="panel"><h2>In-app notifications</h2><div class="item-list">
+  {% for row in items %}<article class="item"><small>{{ row.created_at|localtime(settings.timezone) }}</small><p class="preserve">{{ row.message }}</p></article>
+  {% else %}<p class="empty">No notifications recorded.</p>{% endfor %}
+</div></section>
+{% else %}
+<section class="panel">
+  <h2>Runtime defaults</h2>
+  <form class="stack" method="post" action="/actions/settings">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields">
+      <label>Display timezone (IANA) <input name="timezone" value="{{ settings.timezone }}" required></label>
+      <label>Missed-run grace (seconds) <input type="number" name="grace_seconds" min="1" max="3600" value="{{ settings.grace_seconds }}" required></label>
+      <label>Execution timeout (minutes) <input type="number" name="timeout_minutes" min="1" max="1440" value="{{ settings.timeout_minutes }}" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="automation_enabled" {{ 'checked' if settings.automation_enabled else '' }}> Enable clock and reset dispatch</label>
+    <label class="check"><input type="checkbox" name="auto_commit" {{ 'checked' if settings.auto_commit else '' }}> Commit successful changes by default</label>
+    <button class="primary" name="action" value="save">Save settings</button>
+  </form>
+</section>
+<section class="panel"><h2>Connection</h2>
+  <p>Codex authentication {{ 'ChatGPT connected' if usage.authenticated else 'Sign in with ChatGPT on the Windows host' }}.</p>
+  <p>Private dashboard {% if remote %}<a href="{{ remote }}">{{ remote }}</a>{% else %}URL pending Tailscale Serve setup.{% endif %}</p>
+  {{ action(section, 'refresh_usage', 'Refresh account and usage', csrf) }}
+</section>
+{% endif %}

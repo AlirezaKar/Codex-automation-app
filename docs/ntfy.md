@@ -1,0 +1,8 @@
+# Set up ntfy
+
+1. Create a private, authenticated topic on your approved ntfy server. With hosted ntfy.sh, use an account and a topic reservation that restricts read and write access. For self-hosted ntfy, configure a public TLS certificate for the server, set `auth-default-access: deny-all`, and grant topic-specific access. Use separate publisher and subscriber accounts where possible. [ntfy access control](https://docs.ntfy.sh/config/#access-control)
+2. Subscribe to the topic on your phone using the authenticated subscriber account. Verify a client without credentials cannot subscribe or publish. [ntfy subscriptions](https://docs.ntfy.sh/subscribe/phone/)
+3. Create an access token for the publisher account and put it in the local `.env` file as `NTFY_TOKEN=...`. For a self-hosted server, add its exact HTTPS origin under `approved_ntfy_origins` in `config.yaml`. Restart the app to load the token and approved origins. [ntfy access tokens](https://docs.ntfy.sh/config/#access-tokens)
+4. In **Notifications**, set the approved server origin, enter the topic name, enable ntfy, and select **Save providers**, then **Test ntfy**. Check **Provider deliveries** and confirm the message arrives on your phone. The click link uses the private dashboard URL after Tailscale setup.
+
+If you receive HTTP 401 or 403, check the token and publisher ACL. If the test says the origin is unapproved, compare the exact scheme, hostname and port in `config.yaml` and the dashboard. The app sends its token only to approved origins and disables HTTP redirects. [Publishing with ntfy](https://docs.ntfy.sh/publish/)
