@@ -1,17 +1,46 @@
-# Run unattended with Windows Task Scheduler
+# Run the dashboard and private ntfy after a Windows reboot
 
-1. Run setup and the application interactively once under the Windows account that owns the Codex ChatGPT login. Confirm `.\scripts\start.bat --check-codex` succeeds and that the local dashboard loads. Stop the foreground instance with **Ctrl+C** before starting the scheduled task.
-2. Keep the application, its database and worktrees on storage accessible before interactive login. If a repository uses a mapped drive, switch to a persistent local drive or register it only after confirming the same path is available to the scheduled Windows user. Ensure the Windows user can read `.env`, start Git and Codex, and write to each project and the configured worktree directory. You can set absolute paths in `.env` and `config.yaml` if PATH differs under Task Scheduler.
-3. Register the task from a PowerShell console under your Codex Windows account. Enter the Windows account password when prompted. Windows may require administrator authorization to register a startup task. The registered app itself runs at limited privilege.
+## Register the tasks
+
+1. Run setup under the Windows account that owns the Codex ChatGPT login. Confirm `.\scripts\start.bat --check-codex` succeeds and the dashboard opens. For ntfy startup, verify the existing [private server installation](ntfy.md#private-windows-server-with-tailscale) first.
+2. Keep the workspace, Python environment, and repository paths on storage available before interactive sign-in. Use the same Windows account for both tasks so database, worktree and secret permissions stay intact.
+3. Open an **administrator PowerShell window using that same account** and run the installer. At the local credential prompt, enter the Windows account password. A Windows Hello PIN does not work here. The installer uses the credential once for Windows Task Scheduler registration. The tasks run with limited privileges. [Windows scheduled task registration](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/register-scheduledtask)
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install_scheduler.ps1 -Start
-   Get-ScheduledTaskInfo -TaskName CodexWorkflowManager
+   .\scripts\install_scheduler.ps1 -IncludeNtfy
+   Get-ScheduledTask -TaskName CodexWorkflowManager,CodexWorkflowManagerNtfy |
+       Select-Object TaskName,State,@{n='LogonType';e={$_.Principal.LogonType}}
    ```
 
-4. If you want the task to start or continue on battery, pass `-AllowBattery` when installing it. Update Windows power settings to keep the machine awake when it should accept jobs.
-5. Reboot and check the dashboard before interactive login from an authorized tailnet device. Inspect `logs/application.log` if startup fails. Verify the app can read your ChatGPT rate limits, then run a small test task on a disposable repository to confirm the installed CLI's Windows sandbox is available under this Windows account.
+   Omit `-IncludeNtfy` for a dashboard-only machine. Both tasks use a boot trigger and password logon so they can run before sign-in. ntfy starts after a short delay, followed by the dashboard. Task Scheduler restarts a failed task up to five times. Pass `-AllowBattery` at registration if the tasks should start and continue on battery.
 
-Set `execution.windows_sandbox: mxc` in `config.yaml` on an MXC-compatible host. If MXC cannot launch and the host already has Codex’s elevated Windows sandbox provisioned, select `elevated`. The app account still runs with limited privileges. [Codex Windows sandbox](https://learn.chatgpt.com/docs/windows/windows-sandbox)
+4. For private access from another device before sign-in, enable Windows unattended mode for your existing Tailscale connection. [Tailscale unattended mode](https://tailscale.com/docs/how-to/run-unattended)
 
-Use `scripts\stop.bat` for the scheduled instance and `scripts\uninstall_scheduler.ps1` to remove its registration. An interrupted attempt is recorded on startup and remains available for explicit recovery.
+   ```powershell
+   tailscale set --unattended=true
+   tailscale serve status
+   ```
+
+## Verify without rebooting
+
+Wait for active Codex jobs to finish. Stop any foreground dashboard or ntfy server with **Ctrl+C** in its original console. If you have background instances, stop only those verified processes before moving to the scheduled tasks. The installer also accepts `-Start` if both ports are already free.
+
+```powershell
+Start-ScheduledTask -TaskName CodexWorkflowManagerNtfy
+Start-ScheduledTask -TaskName CodexWorkflowManager
+Get-ScheduledTask -TaskName CodexWorkflowManager,CodexWorkflowManagerNtfy |
+    Select-Object TaskName,State
+Get-ScheduledTaskInfo -TaskName CodexWorkflowManager,CodexWorkflowManagerNtfy
+```
+
+- Open [the dashboard](http://127.0.0.1:8765), sign in, and confirm **Overview** reports live Codex quota.
+- Check **Notifications → Test ntfy** and confirm the outbox shows **Sent** and your subscribed phone receives it over Tailscale.
+- If a task exits, review its last result and `logs/application.log` for the dashboard or `data/self-hosted-ntfy/scheduled.log` for ntfy. If Codex quota fails only from the scheduled task, verify that Git and Codex are available to the task account. Set `CODEX_EXECUTABLE` to an absolute path in `.env` if needed.
+
+## Verify at the next reboot
+
+Restart when no job is active. Before signing in to Windows, use an authorized tailnet device to open the existing private ntfy HTTPS address and, if configured, the dashboard's private HTTPS address. After signing in, run the task queries above. Check that their **LastRunTime** values are after the reboot time and both tasks are **Running**.
+
+The dashboard uses the Windows sandbox configured in `config.yaml`. Choose `mxc` on a compatible host or `elevated` where that Codex sandbox has already been provisioned. [Codex Windows sandbox](https://learn.chatgpt.com/docs/windows/windows-sandbox)
+
+To remove both registrations, run `.\scripts\uninstall_scheduler.ps1 -IncludeNtfy` from administrator PowerShell. Without the switch, it removes only the dashboard task.

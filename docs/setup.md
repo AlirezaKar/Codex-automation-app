@@ -83,10 +83,10 @@ A dashboard message about an unrecognized host usually means the address used in
 Once the dashboard and phone login work, enable **Tailscale → Preferences → Run unattended** from the Windows system tray. Stop the foreground dashboard with **Ctrl+C** before registering the scheduled instance. Run the install script under the same Windows account that runs `codex login`, and enter that account's Windows password at the credential prompt. A Windows Hello PIN does not work for this prompt. [Tailscale unattended mode](https://tailscale.com/docs/how-to/run-unattended)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_scheduler.ps1 -Start
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_scheduler.ps1 -Start
 Get-ScheduledTaskInfo -TaskName CodexWorkflowManager
 ```
 
-If Task Scheduler reports access denied when registering the startup trigger, reopen PowerShell as administrator under that same user identity and retry. The registered app runs with limited privileges. Use `-AllowBattery` at registration if appropriate. Leave the host awake whenever it should accept jobs. Verify the phone can reach the dashboard after a reboot before signing into Windows.
+Run the installer from an administrator PowerShell window under that same user identity. For a self-hosted ntfy instance, add `-IncludeNtfy` to register both startup tasks. Use `-AllowBattery` at registration if appropriate. Leave the host awake whenever it should accept jobs. Follow the [startup guide](windows.md) to verify both tasks without rebooting and then verify access before Windows sign-in at the next reboot.
 
 For configuration changes, wait for active jobs to finish. Restart a dashboard started by `dashboard.ps1` with `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dashboard.ps1 Restart`. For a foreground dashboard, press **Ctrl+C** and run `.\scripts\start.bat` again. For the installed scheduled task, run `Stop-ScheduledTask -TaskName CodexWorkflowManager` followed by `Start-ScheduledTask -TaskName CodexWorkflowManager`. Check [the Windows troubleshooting guide](windows.md) if startup fails.
