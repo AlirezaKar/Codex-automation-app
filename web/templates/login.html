@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block anonymous %}
+<form class="panel login-panel" method="post" action="/login">
+  <span class="brand-mark">&gt;_</span>
+  <h1>Codex Workflow Manager</h1>
+  <label>Dashboard password <input type="password" name="password" autocomplete="current-password" maxlength="512" autofocus required></label>
+  {% if message %}<p class="notice warning" role="alert">{{ message }}</p>{% endif %}
+  <button class="primary">Sign in</button>
+</form>
+{% endblock %}

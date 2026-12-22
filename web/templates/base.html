@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if csrf %}<meta name="csrf-token" content="{{ csrf }}">{% endif %}
+  <title>{{ title|default('Sign in') }} · Codex Workflow Manager</title>
+  <link rel="stylesheet" href="/static/tailwind.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script defer src="/static/htmx.min.js"></script>
+  <script defer src="/static/app.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% if csrf %}
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Codex Workflow Manager home"><span class="brand-mark">&gt;_</span><strong>Codex<br>Workflow Manager</strong></a>
+    <nav aria-label="Workspace">
+      {% for key, (label, href) in nav.items() %}
+      <a href="{{ href }}"{% if key == section %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-footer">
+      <a href="/docs">API documentation</a>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link-button">Sign out</button></form>
+    </div>
+  </aside>
+  <main id="main">
+    <header class="page-heading">
+      <h1>{{ title }}</h1>
+      {% block headline %}{% endblock %}
+    </header>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+<main class="auth-shell">{% block anonymous %}{% endblock %}</main>
+{% endif %}
+</body>
+</html>

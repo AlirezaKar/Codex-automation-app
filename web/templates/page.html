@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import action, badge, log_table %}
+{% block headline %}
+  {% if section == 'dashboard' %}<span class="connection"><i class="{{ 'online' if usage.authenticated else '' }}"></i>{{ 'ChatGPT connected' if usage.authenticated else 'ChatGPT sign-in required' }}</span>
+  {% elif section == 'tasks' %}<span class="connection"><i class="{{ 'online' if usage.eligible else '' }}"></i>{{ 'Manual quota available' if usage.eligible else 'Manual quota unavailable' }}</span>{% endif %}
+{% endblock %}
+{% block content %}
+{% if section == 'dashboard' %}
+  <div id="dashboard" hx-get="/fragments/dashboard" hx-trigger="every 30s" hx-swap="innerHTML">{% include 'dashboard.html' %}</div>
+{% elif section in ['tasks','schedules','reset-rules','projects','workflows','prompts'] %}
+  <div class="workspace-grid">
+    <section class="panel editor-panel">
+      <div class="panel-heading">
+        <h2>{% if edit %}Edit {{ edit.name }}{% else %}{{ {'tasks':'Compose task','projects':'Register project','schedules':'New schedule','reset-rules':'New reset rule','workflows':'New workflow','prompts':'New template'}[section] }}{% endif %}</h2>
+        {% if section in ['tasks','projects','schedules','reset-rules'] %}{{ action(section, 'models', 'Refresh model catalog', csrf) }}{% endif %}
+      </div>
+      {% include 'composer.html' %}
+      {% if project_details %}
+      <p>Current branch <code>{{ project_details.current_branch|default('—') }}</code></p>
+      {% if project_details.working_status %}<pre>{{ project_details.working_status }}</pre>{% endif %}
+      {% if project_details.last_task %}<p>Latest task <a href="/tasks">{{ project_details.last_task.name }}</a></p>{% endif %}
+      {% endif %}
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><h2>{{ 'Saved templates' if section == 'prompts' else title }}</h2></div>
+      <div class="item-list">
+      {% for item in items %}
+        <article class="item">
+          <div class="item-heading"><strong>{{ item.name }}</strong>
+            {% if section == 'tasks' %}{{ badge(item.status) }}
+            {% elif section in ['schedules','reset-rules','projects'] %}{{ badge('Enabled' if item.enabled else 'Paused') }}{% endif %}
+          </div>
+          {% if section == 'projects' %}<small>{{ item.path }} · {{ item.base_branch }}</small>
+          {% elif section == 'schedules' %}<small>{{ item.recurrence|capitalize }} · {{ item.timezone }} · {{ item.next_due_at|localtime(item.timezone) }}</small>
+          {% elif section == 'reset-rules' %}<small>{{ 'Every reset' if item.repeat else 'One shot' }} · {{ 'Consumed' if item.consumed_at else item.priority|priority }}</small>
+          {% elif section == 'tasks' %}<small>{{ project_by_id[item.project_id].name }} · {{ item.priority|priority }} · {{ item.execution_mode|replace('_', ' ') }}</small>
+            {% if item.reason %}<p class="notice warning">{{ item.reason }}</p>{% endif %}
+          {% elif section == 'workflows' %}<small>{{ item.steps|length }} steps · {{ project_by_id[item.project_id].name }}</small>
+          {% elif section == 'prompts' and item.category %}<small>{{ item.category }}</small>{% endif %}
+          <div class="actions">
+            {% if section != 'tasks' or item.status == 'PENDING' %}<a href="{{ nav[section][1] }}?edit={{ item.id }}">Edit</a>{% endif %}
+            {% if section == 'tasks' %}
+              {% if item.status == 'PENDING' %}{{ action(section, 'run', 'Run now', csrf, item.id, true) }}{% endif %}
+              {% if item.status in ['PENDING','QUEUED','RUNNING','VALIDATING'] %}{{ action(section, 'cancel', 'Cancel', csrf, item.id) }}{% endif %}
+              {% if item.status in ['FAILED','INTERRUPTED'] %}{{ action(section, 'resume', 'Resume', csrf, item.id, true) }}{% endif %}
+              {% if item.status in ['FAILED','INTERRUPTED','CANCELLED'] %}{{ action(section, 'retry', 'Retry', csrf, item.id, true) }}{% endif %}
+            {% elif section == 'schedules' %}
+              {{ action(section, 'pause' if item.enabled else 'enable', 'Pause' if item.enabled else 'Enable', csrf, item.id) }}
+              {{ action(section, 'run', 'Run now', csrf, item.id, true) }}
+              {{ action(section, 'delete', 'Remove', csrf, item.id) }}
+            {% elif section == 'reset-rules' %}
+              {% if not item.consumed_at %}{{ action(section, 'toggle', 'Pause' if item.enabled else 'Enable', csrf, item.id) }}{% endif %}
+              {{ action(section, 'delete', 'Remove', csrf, item.id) }}
+            {% elif section in ['projects','prompts'] %}
+              {{ action(section, 'remove', 'Remove registration' if section == 'projects' else 'Remove', csrf, item.id) }}
+            {% endif %}
+          </div>
+        </article>
+      {% else %}<p class="empty">Nothing here yet.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+  {% if section == 'schedules' %}
+  <section class="panel"><h2>Recent occurrences</h2>
+    <div class="scroll"><table><thead><tr><th>Schedule</th><th>Due</th><th>Status</th><th>Reason</th><th></th></tr></thead><tbody>
+    {% for row in occurrences %}
+    <tr><td>#{{ row.schedule_id }}</td><td>{{ row.scheduled_at_utc|localtime(settings.timezone) }}</td><td>{{ badge(row.status) }}</td><td>{{ row.skip_reason or '—' }}</td>
+    <td>{% if row.status == 'SKIPPED' %}{{ action(section, 'rerun', 'Run skipped', csrf, row.schedule_id, true, {'occurrence_id': row.id}) }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">No occurrences recorded.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  {% endif %}
+{% elif section == 'history' %}
+  <section class="panel"><form class="actions filter" method="get" action="/history">
+    <label>Task name <input name="q" value="{{ request.query_params.get('q', '') }}" type="search"></label>
+    <label>Status <select name="status"><option value="">All statuses</option>
+    {% for status in ['RUNNING','VALIDATING','COMMITTING','COMPLETED','FAILED','INTERRUPTED','CANCELLED'] %}<option {{ 'selected' if request.query_params.get('status') == status else '' }}>{{ status }}</option>{% endfor %}
+    </select></label><button>Filter</button>
+  </form>{{ log_table(items, settings.timezone) }}</section>
+{% elif section == 'usage' %}
+  <section class="panel">
+    <div class="panel-heading"><h2>Allowance trend</h2>{{ action('usage', 'refresh_usage', 'Refresh usage', csrf) }}</div>
+    <canvas id="usage-chart" height="240" aria-label="Recent subscription allowance percentages over time" role="img"></canvas>
+    <template id="usage-samples">{% for row in items|reverse %}{% if row.valid %}<span data-time="{{ row.created_at }}" data-windows="{{ row.raw_response.windows|tojson|forceescape }}"></span>{% endif %}{% endfor %}</template>
+    <div class="scroll"><table><thead><tr><th>Observed</th><th>Remaining</th></tr></thead><tbody>
+    {% for row in items[:35] %}<tr><td>{{ row.created_at|localtime(settings.timezone) }}</td><td>
+    {% for w in row.raw_response.windows %}{{ w.limit_id }} {{ '%g'|format(100 - w.used) }}%{% if not loop.last %} · {% endif %}{% else %}{{ row.error or 'Unavailable' }}{% endfor %}
+    </td></tr>{% else %}<tr><td colspan="2" class="empty">No usage observations recorded.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <section class="panel"><h2>Reset events</h2><ul class="plain">{% for item in resets %}<li>{{ item.created_at|localtime(settings.timezone) }} · {{ item.window_id }}{{ ' · Detected late' if item.detected_late else '' }}</li>{% else %}<li class="empty">No confirmed resets recorded.</li>{% endfor %}</ul></section>
+{% elif section in ['notifications','settings'] %}
+  {% include 'settings.html' %}
+{% endif %}
+{% endblock %}

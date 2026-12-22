@@ -1,0 +1,42 @@
+application:
+  timezone: local
+server:
+  host: 127.0.0.1
+  port: 8765
+  workers: 1
+codex:
+  executable: codex
+  request_timeout_seconds: 30
+  reconnect_interval_seconds: 60
+usage:
+  polling_interval_seconds: 300
+  max_snapshot_age_seconds: 360
+  history_retention_days: 90
+scheduler:
+  enabled: true
+  scheduled_misfire_grace_seconds: 300
+execution:
+  timeout_minutes: 120
+  windows_sandbox: mxc
+git:
+  auto_commit: true
+  worktree_directory: worktrees
+  branch_prefix: codex/
+database:
+  path: data/state.db
+logging:
+  directory: logs
+notifications:
+  ntfy:
+    enabled: false
+    server_url: https://ntfy.sh
+    topic: null
+  telegram:
+    enabled: false
+    chat_id: null
+  max_delivery_attempts: 5
+remote_access:
+  dashboard_url: null
+# Exact HTTPS origins allowed to receive the ntfy bearer token.
+approved_ntfy_origins:
+  - https://ntfy.sh

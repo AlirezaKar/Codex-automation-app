@@ -1,0 +1,10 @@
+name: Backend development
+project_id: backend
+steps:
+  - name: Implement
+    prompt_file: prompts/implement.md
+  - name: Test
+    prompt_file: prompts/testing.md
+  - name: Review
+    prompt_file: prompts/review.md
+commands: []

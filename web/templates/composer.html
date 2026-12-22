@@ -1,0 +1,79 @@
+{% set row = edit or {} %}
+{% set opts = row.get('options', row.get('config', {})) %}
+{% set scope = section in ['tasks', 'schedules', 'reset-rules'] %}
+<form class="stack" id="editor" method="post" action="/actions/{{ section }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="id" value="{{ row.get('id', '') }}">
+  <div class="fields">
+    <label>Name <input name="name" value="{{ row.get('name', '') }}" maxlength="160" required></label>
+    {% if section == 'projects' %}
+      <label>Project ID <input name="project_id" value="{{ row.get('id', '') }}" pattern="[a-z][a-z0-9-]{0,62}" {{ 'readonly' if edit else 'required' }}></label>
+      <label class="wide">Repository root <input name="path" value="{{ row.get('path', '') }}" placeholder="D:/Projects/my-project" required></label>
+      <label>Base branch <input name="base_branch" value="{{ row.get('base_branch', 'main') }}" required></label>
+    {% elif scope or section == 'workflows' %}
+      <label>Project <select name="project_id" required><option value="">Select a repository</option>
+      {% for project in projects if project.enabled or project.id == row.get('project_id') %}
+      <option value="{{ project.id }}" {{ 'selected' if project.id == row.get('project_id') else '' }}>{{ project.name }} · {{ project.path }}</option>{% endfor %}</select></label>
+    {% elif section == 'prompts' %}
+      <label>Category <input name="category" value="{{ row.get('category', '') }}"></label>
+    {% endif %}
+  </div>
+  {% if scope %}
+  <div class="fields">
+    {% if not (section == 'tasks' and edit) %}
+    <label>Workflow <select name="workflow_id"><option value="">Single prompt</option>
+      {% for item in workflows %}<option value="{{ item.id }}" {{ 'selected' if item.id == row.get('workflow_id') else '' }}>{{ item.name }}</option>{% endfor %}</select></label>
+    {% endif %}
+    <label>Load template <select data-template-loader><option value="">Select a template</option>
+      {% for prompt in prompts %}<option value="{{ prompt.id }}">{{ prompt.name }}</option>{% endfor %}</select></label>
+    <label class="wide">Prompt <textarea name="prompt" rows="7" maxlength="150000">{{ row.get('prompt', '') }}</textarea></label>
+    {% for prompt in prompts %}<template id="prompt-{{ prompt.id }}">{{ prompt.content }}</template>{% endfor %}
+    <label>Priority <select name="priority">{% for name in ['low', 'normal', 'high', 'critical'] %}<option {{ 'selected' if name == (row.get('priority', 1)|priority) else '' }}>{{ name }}</option>{% endfor %}</select></label>
+    {% if section == 'tasks' and not edit %}
+    <label>Execution mode <select name="execution_mode"><option value="draft">Save draft</option><option value="manual">Run now</option><option value="on_reset">Run at next eligible reset</option></select></label>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if scope or section == 'projects' %}
+  <details {% if section == 'projects' %}open{% endif %}>
+    <summary>Execution options</summary>
+    <div class="fields nested-fields">
+      <label>Model <select name="model" data-model-select><option value="">Codex default</option>
+        {% set known = models|map(attribute='model')|list %}
+        {% if opts.get('model') and opts.get('model') not in known %}<option selected>{{ opts.model }}</option>{% endif %}
+        {% for model in models %}<option value="{{ model.model }}" data-efforts="{{ model.get('supportedReasoningEfforts', [])|tojson|forceescape }}" {{ 'selected' if opts.get('model') == model.model else '' }}>{{ model.displayName|default(model.model) }}</option>{% endfor %}
+      </select></label>
+      <label>Reasoning effort <select name="reasoning_effort" data-effort-select data-current="{{ opts.get('reasoning_effort') or '' }}"><option value="">Codex default</option>
+        {% if opts.get('reasoning_effort') %}<option selected>{{ opts.reasoning_effort }}</option>{% endif %}</select></label>
+      <label>Timeout (minutes) <input name="timeout_minutes" type="number" min="1" max="1440" value="{{ opts.get('timeout_minutes') or '' }}" placeholder="{{ settings.timeout_minutes }}"></label>
+      <label>Commit after validation <select name="auto_commit"><option value="">Inherit default</option><option value="true" {{ 'selected' if opts.get('auto_commit') is sameas true else '' }}>Yes</option><option value="false" {{ 'selected' if opts.get('auto_commit') is sameas false else '' }}>No</option></select></label>
+    </div>
+    {% if scope %}<label class="check"><input type="checkbox" name="skip_validation" {{ 'checked' if opts.get('run_validation') is sameas false else '' }}> Skip configured validation for this task</label>{% endif %}
+  </details>
+  {% endif %}
+  {% if section == 'schedules' %}
+  <div class="fields">
+    <label>Recurrence <select name="recurrence">{% for value in ['once', 'daily', 'weekly', 'cron'] %}<option {{ 'selected' if row.get('recurrence','once') == value else '' }}>{{ value }}</option>{% endfor %}</select></label>
+    <label>Local time or expression <input name="expression" value="{{ row.get('expression','') }}" required></label>
+    <label>IANA timezone <input name="timezone" value="{{ row.get('timezone', settings.timezone) }}" required></label>
+    <label>Grace period (seconds) <input name="grace_seconds" type="number" min="1" max="3600" value="{{ row.get('grace_seconds', settings.grace_seconds) }}"></label>
+  </div>
+  <small>Once <code>2027-01-15T09:00</code> · Daily <code>09:00</code> · Weekly <code>mon 09:00</code> · Cron <code>0 9 * * 1-5</code></small>
+  <div id="preview" aria-live="polite"></div>
+  {% endif %}
+  {% if section == 'reset-rules' %}<label class="check"><input type="checkbox" name="repeat" {{ 'checked' if row.get('repeat') else '' }}> Repeat on eligible reset cycles</label>{% endif %}
+  {% if section in ['reset-rules','schedules','projects'] %}<label class="check"><input type="checkbox" name="enabled" {{ 'checked' if row.get('enabled', true) else '' }}> Enabled</label>{% endif %}
+  {% if section == 'tasks' and not edit %}<label class="check"><input type="checkbox" name="queue_if_busy"> Wait for the active job if busy</label>{% endif %}
+  {% if section in ['projects', 'workflows'] %}
+    {% if section == 'workflows' %}
+    <label>Ordered steps (JSON) <textarea name="steps" rows="6" required>{{ row.steps|tojson(indent=2) if edit else '[{"name":"Implement","prompt":"Implement the requested change."}]' }}</textarea></label>
+    {% endif %}
+    <label>Approved validation commands (JSON arrays) <textarea name="commands" rows="3" placeholder='[["python","-m","pytest","-q"]]'>{{ row.get('config', row.get('configuration', {})).get('commands', [])|tojson }}</textarea></label>
+  {% endif %}
+  {% if section == 'prompts' %}<label>Template text <textarea name="content" rows="8" required>{{ row.get('content', '') }}</textarea></label>{% endif %}
+  <div class="actions">
+    <button class="primary" name="action" value="save">{{ 'Save changes' if edit else 'Submit' if section == 'tasks' else 'Create' }}</button>
+    {% if section == 'schedules' %}<button type="button" hx-post="/actions/schedules" hx-include="#editor" hx-vals='{"action":"preview"}' hx-target="#preview">Preview dates</button>{% endif %}
+    {% if edit %}<a href="{{ nav[section][1] }}">Close editor</a>{% endif %}
+  </div>
+</form>

@@ -1,0 +1,32 @@
+{% from 'macros.html' import action, badge, log_table %}
+<div class="overview-grid">
+  <section class="panel quota-panel">
+    <div class="panel-heading"><h2>Subscription allowance</h2>{{ action('dashboard', 'refresh_usage', 'Refresh', csrf) }}</div>
+    {% if usage.error %}<p class="notice warning">{{ usage.error }}</p>{% endif %}
+    {% for window in usage.windows|sort(attribute='duration') %}
+    <div class="quota">
+      <div class="quota-label"><span>{{ window.limit_id }} <small>{{ window.duration }} min</small></span><strong>{{ '%g'|format(window.remaining) }}%</strong></div>
+      <progress max="100" value="{{ window.remaining }}" aria-label="{{ window.limit_id }} remaining"></progress>
+      {% if window.resets_at %}<small>Next reported reset <time data-countdown="{{ window.resets_at }}">{{ window.resets_at|localtime(settings.timezone) }}</time></small>{% endif %}
+    </div>
+    {% else %}<p class="empty">Allowance appears after Codex returns a valid snapshot.</p>{% endfor %}
+    {% if usage.windows %}<small>Updated {{ usage.timestamp|localtime(settings.timezone) }}</small>{% endif %}
+  </section>
+  <section class="panel dispatch-panel">
+    <div class="panel-heading"><h2>Dispatch</h2>{{ badge('Enabled' if settings.automation_enabled else 'Paused') }}</div>
+    <p>{% if active %}<a href="/execution/{{ active.id }}">View active execution</a>{% elif usage.eligible %}Manual submission available.{% else %}Waiting for valid ChatGPT allowance.{% endif %}</p>
+    <div class="actions"><a class="button primary" href="/tasks">Compose task</a>
+      {{ action('dashboard', 'pause' if settings.automation_enabled else 'enable', 'Pause automation' if settings.automation_enabled else 'Enable automation', csrf) }}
+    </div>
+  </section>
+</div>
+<div class="metrics">
+  <div class="panel"><span>Active</span><strong>{{ 1 if active else 0 }}</strong></div>
+  <div class="panel"><span>Pending</span><strong>{{ counts.get('PENDING', 0) + counts.get('QUEUED', 0) }}</strong></div>
+  <div class="panel"><span>Completed</span><strong>{{ counts.get('COMPLETED', 0) }}</strong></div>
+  <div class="panel"><span>Needs attention</span><strong>{{ counts.get('FAILED', 0) + counts.get('INTERRUPTED', 0) }}</strong></div>
+</div>
+<section class="panel">
+  <div class="panel-heading"><h2>Recent executions</h2><a href="/history">View history</a></div>
+  {{ log_table(recent, settings.timezone) }}
+</section>

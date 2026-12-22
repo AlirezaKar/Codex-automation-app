@@ -1,0 +1,4 @@
+{% extends 'base.html' %}
+{% set title = 'Request could not be completed' %}
+{% block content %}<div class="panel"><p role="alert">{{ detail }}</p><a href="/">Back to dashboard</a></div>{% endblock %}
+{% block anonymous %}<div class="panel"><h1>Request could not be completed</h1><p role="alert">{{ detail }}</p><a href="/login">Sign in</a></div>{% endblock %}
