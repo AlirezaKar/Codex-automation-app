@@ -28,7 +28,8 @@ with database.transaction(write=True) as session:
         session.add(task)
         session.flush()
         if state == "SUCCEEDED":
-            execution = Execution(task_id=task.id, status=state, snapshot={"name": name},
+            snapshot = {"name": name, "project": {"name": project.name, "id": project.id}}
+            execution = Execution(task_id=task.id, status=state, snapshot=snapshot,
                                   created_at=now - 410, end_time=now - 360, exit_code=0)
             session.add(execution)
             session.flush()
