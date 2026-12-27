@@ -6,6 +6,8 @@ Run Codex prompts against local Git repositories from a private Windows dashboar
 
 [Watch the walkthrough (MP4)](docs/preview/walkthrough.mp4?raw=true) to see the dashboard, task queue, schedules, and run history. The recording uses a sample repository and seeded run records.
 
+https://github.com/user-attachments/assets/cb5bec99-7e7c-481c-bce5-cd238ff8e449
+
 | Dashboard | Schedules | Run history |
 | --- | --- | --- |
 | ![Codex Workflow Manager dashboard](docs/preview/dashboard.png) | ![Scheduled weekday review for a sample project](docs/preview/schedules.png) | ![Seeded execution history for the sample project](docs/preview/history.png) |
