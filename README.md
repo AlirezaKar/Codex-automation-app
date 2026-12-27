@@ -2,6 +2,14 @@
 
 Run Codex prompts against local Git repositories from a private Windows dashboard. Start a task on demand, schedule it, or run it when the short-term allowance replenishes. The app uses your existing ChatGPT login in Codex.
 
+## Preview
+
+[Watch the walkthrough (MP4)](docs/preview/walkthrough.mp4?raw=true) to see the dashboard, task queue, schedules, and run history. The recording uses a sample repository and seeded run records.
+
+| Dashboard | Schedules | Run history |
+| --- | --- | --- |
+| ![Codex Workflow Manager dashboard](docs/preview/dashboard.png) | ![Scheduled weekday review for a sample project](docs/preview/schedules.png) | ![Seeded execution history for the sample project](docs/preview/history.png) |
+
 ## Run on Windows
 
 Install **Python 3.11+**, **Git**, and the **Codex CLI**. In the Windows account that will run the dashboard, sign in with `codex login` and choose ChatGPT.
