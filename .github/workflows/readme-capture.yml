@@ -1,0 +1,62 @@
+name: Capture README media
+on:
+  push:
+    branches: [docs/readme-preview]
+    paths:
+      - .github/workflows/readme-capture.yml
+      - .github/readme-capture/**
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser and encoding tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-tools" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/preview-tools/node_modules/.bin/playwright" install ffmpeg
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Set up the demo
+        run: bash .github/readme-capture/setup.sh 2>&1 | tee "$RUNNER_TEMP/preview-setup.log"
+      - name: Capture the screenshots and walkthrough
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/preview-tools/node_modules"
+          node .github/readme-capture/capture.cjs 2>&1 | tee "$RUNNER_TEMP/preview-video.log"
+          ffmpeg -hide_banner -loglevel error -y -i recordings/walkthrough.webm -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -movflags +faststart -an preview/walkthrough.mp4
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 preview/walkthrough.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readme-preview
+          path: preview/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish media to the README branch
+        run: |
+          mkdir -p docs/preview
+          cp preview/* docs/preview/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- docs/preview
+          git commit -m 'Add the recorded README preview media'
+          git push origin HEAD:refs/heads/docs/readme-preview
+      - name: Annotate errors
+        if: failure()
+        run: |
+          for file in "$RUNNER_TEMP"/preview-*.log; do
+            test -f "$file" || continue
+            while IFS= read -r line; do printf '::notice::%s\n' "$line"; done < <(tail -n 25 "$file")
+          done
